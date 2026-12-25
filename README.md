@@ -10,7 +10,7 @@ This is a small operational data loop. It is not a vendor platform and not a cus
 
 ![Live Shiny Nordkai control tower with filter-linked KPI strip, priority bars, delay chart, flag counts, and status split](docs/screenshots/workbench.png)
 
-Live demo: <https://theaters-presentations-aims-submission.trycloudflare.com> — hosted Shiny Nordkai logistics workbench (Cloudflare Quick Tunnel; live while the local demo runs).
+Live demo: <https://ontology-pipeline-ops-workbench.telezueri.workers.dev> — Cloudflare-hosted Shiny Nordkai logistics workbench (Cloudflare Containers; wakes on the first request after idle).
 
 ## Quick start
 
@@ -103,6 +103,18 @@ On this laptop, 24 December 2026, 14 172 public rows, mean of 3 runs:
 Faster host engine on that run: Rattle (rustc of dialect source). Counts: 10 318 on time, 3 854 delayed, 322 over dwell. Docker `rattle-run` on linux/amd64 was slower because of qemu, and is not the host ranking.
 
 ![Bench](docs/screenshots/bench.png)
+
+## Cloudflare Containers
+
+The hosted workbench runs on Cloudflare Containers (one `basic` instance, sleeps after 10 minutes idle). To redeploy from the repo root:
+
+```bash
+cd cloudflare
+npm install
+npx wrangler deploy
+```
+
+`wrangler.jsonc` builds the image from the repo root with `.dockerignore`, pins the public host in `src/index.ts`, and proxies WebSockets to Shiny.
 
 ## Honesty
 
