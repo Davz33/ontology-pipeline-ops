@@ -1,0 +1,4 @@
+origin_hub,dest_hub,allowed_hours
+HUB-HAM,HUB-RTM,16
+HUB-RTM,HUB-HAM,18
+HUB-HAM,HUB-HAM,10

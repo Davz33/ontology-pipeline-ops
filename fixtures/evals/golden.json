@@ -1,0 +1,26 @@
+{
+  "on_time": ["SHP-1001", "SHP-1003", "SHP-1005"],
+  "delayed": ["SHP-1002"],
+  "links": {
+    "SHP-1001": "HUB-HAM",
+    "SHP-1002": "HUB-RTM",
+    "SHP-1003": "HUB-HAM",
+    "SHP-1005": "HUB-HAM"
+  },
+  "sla_breach": ["SHP-1002", "SHP-1005"],
+  "top_priority": "SHP-1002",
+  "reefer_breach": 1,
+  "carbon_breach": 1,
+  "lane_util": {
+    "SHP-1001": 68,
+    "SHP-1002": 168,
+    "SHP-1003": 80,
+    "SHP-1005": 122
+  },
+  "priority": {
+    "SHP-1001": 33,
+    "SHP-1002": 122,
+    "SHP-1003": 5,
+    "SHP-1005": 45
+  }
+}

@@ -1,0 +1,6 @@
+shipment_id,hub_id,eta_hours,actual_hours,cargo,origin_hub,dest_hub,via_hub,dwell_hours,reefer_c,carbon_kg
+SHP-1001,HUB-HAM,12,11,machine parts,HUB-HAM,HUB-RTM,,4,,52
+SHP-1002,HUB-RTM,18,27,cold chain food,HUB-HAM,HUB-RTM,HUB-BRE,12,8,20
+SHP-1003,HUB-HAM,8,8,packaging,HUB-HAM,HUB-HAM,HUB-HAM,6,,12
+SHP-1004,HUB-OSL,10,14,timber,HUB-OSL,HUB-HAM,,3,,18
+SHP-1005,HUB-HAM,30,22,textiles,HUB-RTM,HUB-HAM,,9,,22
