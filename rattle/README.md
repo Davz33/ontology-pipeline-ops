@@ -31,4 +31,6 @@ rustc -C opt-level=3 -o rattle/delay_loop/delay_loop rattle/delay_loop/src/main.
 
 `pytest tests/test_rattle.py` builds the host binary and checks the golden fixtures.
 
+The host binary also accepts `--schema`, `--validate`, `--explain`, `--export=jsonld`, and `--export=turtle` with the same output as the Python CLI and the C++ binary. `main.rt` stays in sync with `main.rs`.
+
 `python -m ontology_pipeline_ops bench` times Python, C++, and this host binary on the same generated CSVs.

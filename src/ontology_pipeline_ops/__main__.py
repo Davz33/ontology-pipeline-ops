@@ -13,6 +13,8 @@ from ontology_pipeline_ops.bench import (
     write_html as write_bench_html,
     write_json,
 )
+from ontology_pipeline_ops.explain import explain_lines
+from ontology_pipeline_ops.export_rdf import render_jsonld, render_turtle
 from ontology_pipeline_ops.loop import run_pipeline
 from ontology_pipeline_ops.paths import DEMO_OUT, GOLDEN, ROOT
 from ontology_pipeline_ops.report import (
@@ -21,6 +23,8 @@ from ontology_pipeline_ops.report import (
     shipment_rows,
     write_html,
 )
+from ontology_pipeline_ops.schema_graph import schema_lines
+from ontology_pipeline_ops.validation import validation_lines, validation_report
 
 
 def _shown(path: Path) -> str:
@@ -87,6 +91,16 @@ def _print_rows(ontology, rows: list[dict[str, object]], counts_only: bool) -> i
             f"top_priority={totals['top_priority']}"
         )
     return 1 if totals["unknown_hub"] else 0
+
+
+def _parse_source_args(command: str, rest: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog=f"ontology_pipeline_ops {command}")
+    parser.add_argument("--hubs", type=Path)
+    parser.add_argument("--shipments", type=Path)
+    if command == "export":
+        parser.add_argument("--format", choices=("jsonld", "turtle"), default="jsonld")
+        parser.add_argument("--output", type=Path)
+    return parser.parse_args(rest)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -158,6 +172,40 @@ def main(argv: list[str] | None = None) -> int:
         parsed = parser.parse_args(args[1:])
         ontology = run_pipeline(hubs_path=parsed.hubs, shipments_path=parsed.shipments)
         return _print_rows(ontology, shipment_rows(ontology), counts_only=parsed.counts)
+
+    if command in ("schema", "validate", "explain", "export"):
+        parsed = _parse_source_args(command, args[1:])
+        if command == "schema":
+            lines = schema_lines(
+                hubs_path=parsed.hubs, shipments_path=parsed.shipments
+            )
+            print("\n".join(lines))
+            return 0
+        if command == "validate":
+            report = validation_report(
+                hubs_path=parsed.hubs, shipments_path=parsed.shipments
+            )
+            print("\n".join(validation_lines(report)))
+            return 1 if report["failed"] else 0
+        if command == "explain":
+            ontology = run_pipeline(
+                hubs_path=parsed.hubs, shipments_path=parsed.shipments
+            )
+            print("\n".join(explain_lines(ontology)))
+            return 0
+        ontology = run_pipeline(hubs_path=parsed.hubs, shipments_path=parsed.shipments)
+        text = (
+            render_turtle(ontology)
+            if parsed.format == "turtle"
+            else render_jsonld(ontology)
+        )
+        if parsed.output is None:
+            sys.stdout.write(text)
+            return 0
+        parsed.output.parent.mkdir(parents=True, exist_ok=True)
+        parsed.output.write_text(text, encoding="utf-8")
+        print(f"wrote {_shown(parsed.output)}")
+        return 0
 
     if command == "bench":
         parser = argparse.ArgumentParser(prog="ontology_pipeline_ops bench")

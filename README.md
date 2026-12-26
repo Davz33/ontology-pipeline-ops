@@ -6,9 +6,9 @@ Fictional operator: Nordkai Logistics, Hamburg. The five golden shipments stay i
 
 This is a small operational data loop. It is not a vendor platform and not a customer case study.
 
-![Hamburg operator report with shipment flags and close summary](docs/screenshots/report.png)
+![Live Shiny Nordkai control tower with filter-linked KPI strip, priority bars, delay chart, flag counts, status split, relationship map, shipment drill-down, validation report, and ontology class browser](docs/screenshots/workbench.png)
 
-![Live Shiny Nordkai control tower with filter-linked KPI strip, priority bars, delay chart, flag counts, and status split](docs/screenshots/workbench.png)
+![Hamburg operator report with shipment flags and close summary](docs/screenshots/report.png)
 
 Live demo: <https://ontology-pipeline-ops-workbench.telezueri.workers.dev> — Cloudflare-hosted Shiny Nordkai logistics workbench (Cloudflare Containers; wakes on the first request after idle).
 
@@ -25,7 +25,7 @@ pytest
 python -m ontology_pipeline_ops bench
 ```
 
-`app` opens the control tower: filter by hub and by late, SLA, or congestion flags. `demo` also writes `.demo-output/shipments.csv` for `Rscript r/analyze.R`.
+`app` opens the control tower: filter by hub and by late, SLA, or congestion flags, search by shipment, cargo, or city, pick a shipment in the drill-down panel, and export JSON-LD or Turtle. `demo` also writes `.demo-output/shipments.csv` for `Rscript r/analyze.R`.
 
 `demo` writes `.demo-output/report.html`. No API key.
 
@@ -70,11 +70,30 @@ Same fixtures for every engine: `fixtures/sources/`.
 
 The operator report is the Hamburg desk close. It opens with the unknown hub a human still has to map, the top-priority shipment, and the next action. Status and SLA flags are chips on the mapped table.
 
-The control tower is the live filter desk. `demo` writes the HTML report.
+The control tower is the live filter desk. It adds four ontology views above the shipment grid: a relationship SVG (hubs, lanes, linked and quarantined shipments), a shipment drill-down with the weighted priority breakdown, a validation report (duplicate IDs, unknown hubs, missing rule rows, negative hours), and an ontology class browser (Hub, Shipment, UnknownHub, Lane, CargoRule, ReeferRule, CarbonBudget, HubCapacity with instance counts and properties). A search box in the sidebar filters the KPI strip, charts, and table by shipment ID, cargo, hub, or city. The sidebar also exports the graph as JSON-LD and Turtle.
 
-Plain-text run of the same fixtures:
+![Phone-width workbench at 390px](docs/screenshots/workbench-mobile.png)
 
-![CLI summary](docs/screenshots/cli.png)
+## Ontology CLI
+
+```bash
+python -m ontology_pipeline_ops schema
+python -m ontology_pipeline_ops validate
+python -m ontology_pipeline_ops explain
+python -m ontology_pipeline_ops export --format jsonld --output .demo-output/ontology.jsonld
+python -m ontology_pipeline_ops export --format turtle
+```
+
+- `schema` lists classes, instance counts, relation counts, and rule-table types as `class …` / `relation …` / `type …` lines.
+- `validate` runs data-quality checks and prints `check <name> status=ok|warn|fail detail=<n>`. Warnings cover unknown hubs and missing via hubs in the sample; duplicate IDs and negative hours fail with exit 1.
+- `explain` prints each mapped shipment's priority total and the eight weighted components (`delayed=+40 lane=+25 cargo=+20 over_dwell=+15 missing_hop=+10 congested=+5 reefer=+12 carbon=+8`), then the top-priority shipment.
+- `export` emits the mapped ABox as JSON-LD (`@graph` of Hub, Shipment, and quarantined UnknownHub nodes linked by `nk:hub-…`) or Turtle with the `nk:` prefix.
+
+C++ and Rattle accept the same views as flags on the same binaries: `--schema`, `--validate`, `--explain`, `--export=jsonld`, and `--export=turtle`. Their stdout matches the Python output byte for byte on the sample fixtures.
+
+Plain-text run and the new ontology views:
+
+![CLI summary, schema, validation, explain, and Turtle export](docs/screenshots/cli.png)
 
 ## Three engines
 
@@ -92,13 +111,13 @@ Rebuild the public sample:
 python3 scripts/fetch_public_logistics.py --zip path/to/bts-month.zip
 ```
 
-On this laptop, 24 December 2026, 14 172 public rows, mean of 3 runs:
+On this laptop, 26 December 2026, 14 172 public rows, mean of 3 runs:
 
 | Engine | Mean wall time |
 | --- | --- |
-| Python | 112.4 ms |
-| C++ | 139.1 ms |
-| Rattle (rustc of dialect source) | 77.4 ms |
+| Python | 92.4 ms |
+| C++ | 123.8 ms |
+| Rattle (rustc of dialect source) | 82.2 ms |
 
 Faster host engine on that run: Rattle (rustc of dialect source). Counts: 10 318 on time, 3 854 delayed, 322 over dwell. Docker `rattle-run` on linux/amd64 was slower because of qemu, and is not the host ranking.
 

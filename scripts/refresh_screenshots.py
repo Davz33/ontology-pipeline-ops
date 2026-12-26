@@ -50,7 +50,17 @@ def screenshot_cli(png: Path) -> None:
         text=True,
         check=False,
     )
-    text = proc.stdout.strip()
+    extras = []
+    for cmd in ("schema", "validate", "explain", "export --format turtle"):
+        extra = subprocess.run(
+            [sys.executable, "-m", "ontology_pipeline_ops", *cmd.split()],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        extras.append(f"$ ontology_pipeline_ops {cmd}\n{extra.stdout.strip()}")
+    text = proc.stdout.strip() + "\n\n" + "\n\n".join(extras)
     cli_html = ROOT / ".demo-output" / "cli-snapshot.html"
     cli_html.parent.mkdir(parents=True, exist_ok=True)
     escaped = (
@@ -83,7 +93,7 @@ body {{ padding: 1.4rem; }}
 """,
         encoding="utf-8",
     )
-    screenshot_html(cli_html, png, width=1280, height=460)
+    screenshot_html(cli_html, png, width=1280, height=1180)
 
 
 def main() -> int:
@@ -98,7 +108,12 @@ def main() -> int:
     screenshot_cli(DOCS / "cli.png")
     print(f"wrote {DOCS / 'report.png'}")
     print(f"wrote {DOCS / 'cli.png'}")
-    return 0
+    capture = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "capture_workbench.py")],
+        cwd=ROOT,
+        check=False,
+    )
+    return capture.returncode
 
 
 if __name__ == "__main__":

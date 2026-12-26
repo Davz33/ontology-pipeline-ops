@@ -11,6 +11,8 @@ from shiny import reactive, render
 from shiny.express import input, ui
 
 from ontology_pipeline_ops.dashboard_theme import DASHBOARD_CSS
+from ontology_pipeline_ops.export_rdf import render_jsonld, render_turtle
+from ontology_pipeline_ops.loop import run_pipeline
 from ontology_pipeline_ops.workbench import (
     filter_rows,
     hub_choices,
@@ -23,6 +25,14 @@ from ontology_pipeline_ops.workbench_charts import (
     kpi_strip_html,
     live_header_html,
 )
+from ontology_pipeline_ops.workbench_detail import (
+    drilldown_html,
+    relationship_card_html,
+    schema_card_html,
+    search_rows,
+    shipment_choice_ids,
+    validation_card_html,
+)
 
 ui.page_opts(title="Nordkai logistics workbench", fillable=False)
 ui.tags.style(DASHBOARD_CSS)
@@ -33,6 +43,8 @@ ROWS = pipeline_rows()
 UNKNOWN = unknown_hubs()
 HUBS = ["all", *hub_choices(ROWS)]
 LATE_N = sum(1 for row in ROWS if float(row.get("hours_late") or 0) > 0)
+ONTOLOGY = run_pipeline()
+SHIPMENT_CHOICES = shipment_choice_ids(ROWS, UNKNOWN)
 
 
 def _grid_frame(rows: list[dict[str, object]]) -> pd.DataFrame:
@@ -56,8 +68,14 @@ def _grid_frame(rows: list[dict[str, object]]) -> pd.DataFrame:
 
 with ui.layout_sidebar():
     with ui.sidebar(title="Control tower"):
+        ui.input_text(
+            "search",
+            "Search shipments",
+            placeholder="SHP-1002, cold chain, Rotterdam",
+        )
         ui.input_select("hub", "Hub", HUBS)
         ui.input_select("flag", "Flag", ["all", "late", "sla", "congested"])
+        ui.input_select("shipment", "Drill-down shipment", SHIPMENT_CHOICES)
         ui.markdown(
             "Hub map, delay, SLA, dwell, and capacity checks. "
             "Unknown hubs stay in quarantine."
@@ -67,9 +85,18 @@ with ui.layout_sidebar():
         def download_rows():
             yield rows_to_csv(filtered())
 
+        @render.download_button(filename="ontology.jsonld", label="Export JSON-LD")
+        def download_jsonld():
+            yield render_jsonld(ONTOLOGY)
+
+        @render.download_button(filename="ontology.ttl", label="Export Turtle")
+        def download_turtle():
+            yield render_turtle(ONTOLOGY)
+
     @reactive.calc
     def filtered() -> list[dict[str, object]]:
-        return filter_rows(ROWS, hub=input.hub(), flag=input.flag())
+        rows = filter_rows(ROWS, hub=input.hub(), flag=input.flag())
+        return search_rows(rows, input.search())
 
     @render.ui
     def hero_header():
@@ -91,6 +118,17 @@ with ui.layout_sidebar():
                 flag=input.flag(),
                 total=len(ROWS),
             )
+        )
+
+    @render.ui
+    def ontology_board():
+        return ui.HTML(
+            '<section class="wb-charts wb-detail-board">'
+            f"{relationship_card_html(ONTOLOGY)}"
+            f"{drilldown_html(ONTOLOGY, filtered(), UNKNOWN, input.shipment())}"
+            f"{validation_card_html()}"
+            f"{schema_card_html()}"
+            "</section>"
         )
 
     ui.h3("Mapped shipments")

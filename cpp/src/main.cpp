@@ -171,15 +171,30 @@ static int priority_score(
     return score;
 }
 
+#include "extras.h"
+
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cerr << "usage: delay_loop hubs.csv shipments.csv [--counts]\n";
+        std::cerr << "usage: delay_loop hubs.csv shipments.csv "
+                     "[--counts|--schema|--validate|--explain|--export=jsonld|--export=turtle]\n";
         return 2;
     }
     bool counts_only = false;
+    std::string mode = "run";
+    std::string export_format = "jsonld";
     for (int i = 3; i < argc; ++i) {
-        if (std::string(argv[i]) == "--counts") {
+        std::string arg = argv[i];
+        if (arg == "--counts") {
             counts_only = true;
+        } else if (arg == "--schema") {
+            mode = "schema";
+        } else if (arg == "--validate") {
+            mode = "validate";
+        } else if (arg == "--explain") {
+            mode = "explain";
+        } else if (arg.rfind("--export=", 0) == 0) {
+            mode = "export";
+            export_format = arg.substr(9);
         }
     }
 
@@ -235,6 +250,9 @@ int main(int argc, char** argv) {
     }
     std::sort(congested_hubs.begin(), congested_hubs.end());
 
+    std::vector<Eval> results;
+    std::vector<UnknownHub> unknown;
+
     for (size_t i = 1; i < ship_lines.size(); ++i) {
         auto cols = split_csv(ship_lines[i]);
         if (cols.size() < 5) {
@@ -258,7 +276,8 @@ int main(int argc, char** argv) {
         auto found = hubs.find(ship.hub_id);
         if (found == hubs.end()) {
             unknown_hub += 1;
-            if (!counts_only) {
+            unknown.push_back(UnknownHub{ship.shipment_id, ship.hub_id, ship.cargo});
+            if (mode == "run" && !counts_only) {
                 std::cout << "quarantine " << ship.shipment_id << " raw="
                           << ship.hub_id << "\n";
             }
@@ -331,7 +350,33 @@ int main(int argc, char** argv) {
             on_time += 1;
         }
         rows += 1;
-        if (!counts_only) {
+        results.push_back(Eval{
+            ship.shipment_id,
+            ship.hub_id,
+            ship.cargo,
+            ship.origin,
+            ship.dest,
+            ship.via,
+            status,
+            ship.eta_hours,
+            ship.actual_hours,
+            ship.dwell_hours,
+            ship.has_reefer,
+            ship.reefer_c,
+            ship.has_carbon,
+            ship.carbon_kg,
+            hops,
+            lane_util,
+            priority,
+            breach,
+            cargo_over,
+            over,
+            missing,
+            congested,
+            reefer_over,
+            carbon_over,
+        });
+        if (mode == "run" && !counts_only) {
             std::cout << ship.shipment_id << "  " << found->second.name << "  "
                       << ship.cargo << "  " << status << "  late=" << late
                       << "h  sla=" << sla << "  hops=" << hops
@@ -349,6 +394,38 @@ int main(int argc, char** argv) {
 
     if (top_priority.empty()) {
         top_priority = "none";
+    }
+
+    if (mode == "schema") {
+        std::cout << render_schema(hub_lines, results, unknown, argv[1]);
+        return 0;
+    }
+    if (mode == "validate") {
+        std::cout << render_validate(
+            hub_lines,
+            ship_lines,
+            results,
+            unknown,
+            hubs,
+            lanes,
+            cargo_sla,
+            capacity,
+            reefer_limits,
+            carbon_budget
+        );
+        return 0;
+    }
+    if (mode == "explain") {
+        std::cout << render_explain(results, top_priority);
+        return 0;
+    }
+    if (mode == "export") {
+        if (export_format == "turtle") {
+            std::cout << render_turtle(hubs, results, unknown);
+        } else {
+            std::cout << render_jsonld(hubs, results, unknown);
+        }
+        return 0;
     }
 
     std::string congested_list = "none";

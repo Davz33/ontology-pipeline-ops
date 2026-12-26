@@ -97,3 +97,28 @@ def test_rattle_counts(
     assert "cargo_breach\t2" in proc.stdout
     assert "congested_hubs\t1" in proc.stdout
     assert "top_priority\tSHP-1002" in proc.stdout
+
+
+def test_rattle_ontology_views_match_python(
+    rattle_bin: Path, hubs_csv: Path, shipments_csv: Path
+) -> None:
+    from ontology_pipeline_ops.explain import explain_lines
+    from ontology_pipeline_ops.export_rdf import render_jsonld, render_turtle
+    from ontology_pipeline_ops.schema_graph import schema_lines
+    from ontology_pipeline_ops.validation import validation_lines
+
+    def run(flag: str) -> str:
+        proc = subprocess.run(
+            [str(rattle_bin), str(hubs_csv), str(shipments_csv), flag],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout
+
+    assert run("--schema") == "\n".join(schema_lines()) + "\n"
+    assert run("--validate") == "\n".join(validation_lines()) + "\n"
+    assert run("--explain") == "\n".join(explain_lines()) + "\n"
+    assert run("--export=turtle") == render_turtle()
+    assert run("--export=jsonld") == render_jsonld()

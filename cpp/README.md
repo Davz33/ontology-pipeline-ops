@@ -35,4 +35,16 @@ make -C cpp
 
 `--counts` prints `rows`, `ingested`, `mapped`, `on_time`, `delayed`, `unknown_hub`, `sla_breach`, `missing_hop`, `over_dwell`, `cargo_breach`, and `congested_hubs`. The bench uses that mode so a large file is not printed line by line.
 
+The same binary also prints the ontology views described in the root README:
+
+```bash
+./cpp/build/delay_loop fixtures/sources/hubs.csv fixtures/sources/shipments.csv --schema
+./cpp/build/delay_loop fixtures/sources/hubs.csv fixtures/sources/shipments.csv --validate
+./cpp/build/delay_loop fixtures/sources/hubs.csv fixtures/sources/shipments.csv --explain
+./cpp/build/delay_loop fixtures/sources/hubs.csv fixtures/sources/shipments.csv --export=jsonld
+./cpp/build/delay_loop fixtures/sources/hubs.csv fixtures/sources/shipments.csv --export=turtle
+```
+
+The helpers for these views live in `src/extras.h` so `main.cpp` stays under the 800-line cap.
+
 From the repo root, `pytest tests/test_cpp.py` compiles this binary and checks the golden fixtures.
