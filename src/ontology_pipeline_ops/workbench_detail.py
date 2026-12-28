@@ -80,6 +80,35 @@ def _unknown_card(unknown: dict[str, str]) -> str:
     )
 
 
+def _flag(label: str, value: str, tone: str) -> str:
+    return (
+        f'<div class="wb-flag {tone}"><span>{escape(label)}</span>'
+        f"<b>{escape(value)}</b></div>"
+    )
+
+
+def _route_bar(shipment: Shipment, hub) -> str:
+    """Origin, via, destination nodes in one scan line."""
+    via = shipment.via_hub.strip()
+    nodes = [f'<span class="wb-route-node">{escape(shipment.origin_hub or "—")}</span>']
+    if via:
+        nodes.append("<i>→</i>")
+        if via not in ("", "—"):
+            via_cls = "wb-route-node via"
+            nodes.append(f'<span class="{via_cls}">{escape(via)}</span>')
+            nodes.append("<i>→</i>")
+    nodes.append(f'<span class="wb-route-node">{escape(shipment.dest_hub or "—")}</span>')
+    meta = (
+        f"hub {escape(hub.hub_id)} · {shipment.hop_count} hop"
+        f"{'s' if shipment.hop_count != 1 else ''} · "
+        f"dwell {shipment.dwell_hours}h / {hub.dwell_limit_hours}h"
+    )
+    return (
+        f'<div class="wb-route">{"".join(nodes)}'
+        f'<span class="wb-route-meta">{meta}</span></div>'
+    )
+
+
 def _mapped_card(ontology: Ontology, row: dict[str, object]) -> str:
     shipment_id = str(row["shipment_id"])
     shipment: Shipment = ontology.shipments[shipment_id]
@@ -88,27 +117,30 @@ def _mapped_card(ontology: Ontology, row: dict[str, object]) -> str:
     via_label = shipment.via_hub.strip() or "none"
     if shipment.via_hub.strip() and model is None:
         via_label = f"{shipment.via_hub.strip()} (missing)"
-    fields = [
-        ("Hub", f"{hub.hub_id} · {hub.name}"),
-        ("City", hub.city),
-        ("Cargo", shipment.cargo),
-        ("Status", shipment.status),
-        ("Lane", f"{shipment.origin_hub} → {shipment.dest_hub}"),
-        ("Lane SLA", "breach" if shipment.sla_breach else "ok"),
-        ("Cargo SLA", "breach" if shipment.cargo_sla_breach else "ok"),
-        ("Via hub", via_label),
-        ("Hops", f"{shipment.hop_count} · missing={str(shipment.missing_hop).lower()}"),
-        ("Dwell", f"{shipment.dwell_hours}h · limit={hub.dwell_limit_hours}h"),
-        ("Lane util", "n/a" if shipment.lane_util_pct is None else f"{shipment.lane_util_pct}%"),
-        ("Congested", "yes" if shipment.congested else "no"),
-        ("Reefer", "breach" if shipment.reefer_breach else "ok"),
-        ("Carbon", "breach" if shipment.carbon_breach else "ok"),
-    ]
-    grid = "".join(
-        f'<div><span>{escape(label)}</span><b>{escape(value)}</b></div>'
-        for label, value in fields
-    )
     components = shipment_components(shipment)
+    active = sum(1 for item in components if item["hit"])
+    score_tone = "bad" if shipment.priority_score >= 80 else "warn" if shipment.priority_score >= 25 else ""
+    late = shipment.actual_hours - shipment.eta_hours
+    late_tone = "bad" if shipment.status == "delayed" else ""
+    flags = [
+        _flag("Late ETA", f"{late:+d}h" if late else "0h", late_tone),
+        _flag("Lane SLA", "breach" if shipment.sla_breach else "ok", "warn" if shipment.sla_breach else ""),
+        _flag("Cargo SLA", "breach" if shipment.cargo_sla_breach else "ok", "warn" if shipment.cargo_sla_breach else ""),
+        _flag("Dwell", f"{shipment.dwell_hours}h / {hub.dwell_limit_hours}h", "warn" if shipment.over_dwell else ""),
+        _flag("Missing hop", "yes" if shipment.missing_hop else "no", "bad" if shipment.missing_hop else ""),
+        _flag("Congested", "yes" if shipment.congested else "no", "bad" if shipment.congested else ""),
+        _flag("Reefer", "breach" if shipment.reefer_breach else "ok", "warn" if shipment.reefer_breach else ""),
+        _flag("Carbon", "breach" if shipment.carbon_breach else "ok", "warn" if shipment.carbon_breach else ""),
+    ]
+    record = "".join(
+        f'<div><span>{escape(label)}</span><b>{escape(value)}</b></div>'
+        for label, value in (
+            ("Hub", f"{hub.hub_id} · {hub.name}"),
+            ("City", hub.city),
+            ("Via hub", via_label),
+            ("Lane util", "n/a" if shipment.lane_util_pct is None else f"{shipment.lane_util_pct}%"),
+        )
+    )
     peak = max((int(item["weight"]) for item in components), default=1) or 1
     bars = "".join(
         '<div class="wb-comp-row">'
@@ -121,13 +153,24 @@ def _mapped_card(ontology: Ontology, row: dict[str, object]) -> str:
         for item in components
     )
     body = (
-        f'<div class="wb-detail-grid">{grid}</div>'
+        '<div class="wb-drill-hero">'
+        '<div class="wb-drill-id">'
+        "<span>shipment</span>"
+        f"<b>{escape(shipment_id)}</b>"
+        f"<small>{escape(shipment.cargo)} · {escape(hub.city)}</small>"
+        "</div>"
+        f'<div class="wb-score-badge {score_tone}">'
+        f'<b>{shipment.priority_score}</b><span>pts · {active} flags</span></div>'
+        "</div>"
+        f"{_route_bar(shipment, hub)}"
+        f'<div class="wb-flag-grid">{"".join(flags)}</div>'
+        f'<div class="wb-detail-grid">{record}</div>'
         '<div class="wb-breakdown">'
         '<div class="wb-subhead">Priority breakdown</div>'
         f'<div class="wb-bars">{bars}</div>'
         '<p class="wb-detail-next">'
         f'Priority score <b>{shipment.priority_score}</b> across '
-        f'{sum(1 for item in components if item["hit"])} active flags.</p>'
+        f'{active} active flags.</p>'
         "</div>"
     )
     return _drill_card(
@@ -189,26 +232,37 @@ def validation_card_html(report: dict[str, object] | None = None) -> str:
 def schema_card_html(counts: dict[str, object] | None = None) -> str:
     data = counts if counts is not None else schema_counts()
     classes = [
-        ("Hub", int(data["hub_rows"]), "hub_id, name, city, dwell_limit_hours"),
-        ("Shipment", int(data["mapped"]), "hub, lane, cargo, status, priority"),
-        ("UnknownHub", int(data["unknown"]), "shipment_id, raw_hub, cargo"),
-        ("Lane", int(data["lanes"]), "origin_hub, dest_hub, allowed_hours"),
-        ("CargoRule", int(data["cargo_rules"]), "cargo, allowed_hours"),
-        ("ReeferRule", int(data["reefer_rules"]), "cargo, min_c, max_c"),
-        ("CarbonBudget", int(data["carbon_rules"]), "cargo, max_kg_co2"),
-        ("HubCapacity", int(data["capacity_rules"]), "hub_id, max_open"),
+        ("entity", "Hub", int(data["hub_rows"]), "hub_id, name, city, dwell_limit_hours"),
+        ("entity", "Shipment", int(data["mapped"]), "hub, lane, cargo, status, priority"),
+        ("entity", "UnknownHub", int(data["unknown"]), "shipment_id, raw_hub, cargo"),
+        ("rule", "Lane", int(data["lanes"]), "origin_hub, dest_hub, allowed_hours"),
+        ("rule", "CargoRule", int(data["cargo_rules"]), "cargo, allowed_hours"),
+        ("rule", "ReeferRule", int(data["reefer_rules"]), "cargo, min_c, max_c"),
+        ("rule", "CarbonBudget", int(data["carbon_rules"]), "cargo, max_kg_co2"),
+        ("rule", "HubCapacity", int(data["capacity_rules"]), "hub_id, max_open"),
     ]
-    rows = "".join(
-        '<div class="wb-class-row">'
-        f'<b>{escape(name)}</b><span>{escape(props)}</span>'
-        f'<em>{count}</em></div>'
-        for name, count, props in classes
+    columns: dict[str, list[str]] = {"entity": [], "rule": []}
+    for kind, name, count, props in classes:
+        columns[kind].append(
+            f'<div class="wb-class-row" data-kind="{kind}">'
+            f'<b>{escape(name)}</b><span>{escape(props)}</span>'
+            f"<em>{count}</em></div>"
+        )
+    blocks = (
+        ("Entities", columns["entity"]),
+        ("Rule tables", columns["rule"]),
+    )
+    body = "".join(
+        '<div class="wb-class-col">'
+        f'<div class="wb-class-group">{label}</div>'
+        f'{"".join(rows)}</div>'
+        for label, rows in blocks
     )
     return (
         '<article class="wb-chart" data-card="schema">'
         '<header class="wb-head"><h3>Ontology classes</h3>'
         f'<span class="wb-note">{len(classes)} classes · {int(data["mapped"])} mapped links</span></header>'
-        f'<div class="wb-classes">{rows}</div></article>'
+        f'<div class="wb-class-columns">{body}</div></article>'
     )
 
 
@@ -221,38 +275,63 @@ def _lane_edges(ontology: Ontology) -> list[tuple[str, str]]:
     return sorted(lanes)
 
 
-def relationship_svg(ontology: Ontology, lanes: list[tuple[str, str]] | None = None) -> str:
-    width, height = 760.0, 320.0
+def _hub_columns(ontology: Ontology, width: float, left: float, plot_w: float) -> dict[str, float]:
     hub_ids = sorted(ontology.hubs)
-    hub_x = {
-        hub_id: 150.0 + index * 230.0
-        for index, hub_id in enumerate(hub_ids)
-    } if len(hub_ids) <= 2 else {
-        hub_id: 70.0 + index * (620.0 / max(len(hub_ids), 1))
-        for index, hub_id in enumerate(hub_ids)
+    if not hub_ids:
+        return {}
+    if len(hub_ids) == 1:
+        return {hub_ids[0]: left + plot_w / 2}
+    gap = plot_w / len(hub_ids)
+    return {hub_id: left + gap * (index + 0.5) for index, hub_id in enumerate(hub_ids)}
+
+
+def relationship_svg(ontology: Ontology, lanes: list[tuple[str, str]] | None = None) -> str:
+    width = 760.0
+    unknown = sorted(ontology.unknown_hubs, key=lambda row: row.shipment_id)
+    dock_w = 116.0
+    left = 24.0
+    right = 24.0 + (dock_w + 14.0 if unknown else 0.0)
+    plot_w = width - left - right
+    hub_x = _hub_columns(ontology, width, left, plot_w)
+    by_hub = {
+        hub_id: sorted(
+            sid for sid, ship in ontology.shipments.items() if ship.hub_id == hub_id
+        )
+        for hub_id in sorted(ontology.hubs)
     }
+    rows = max((len(ids) for ids in by_hub.values()), default=0)
+    hub_y = 70.0
+    first_ship_y = 168.0
+    step_y = 44.0
+    legend_y = first_ship_y + max(rows - 1, 0) * step_y + 60.0
+    height = legend_y + 20.0
     parts = [
         f'<svg class="wb-rel" viewBox="0 0 {width:.0f} {height:.0f}" '
         'role="img" aria-label="Hub and shipment relationship view">',
         '<defs><marker id="rel-arrow" markerWidth="8" markerHeight="8" '
         'refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" '
-        'fill="#94a3b8"/></marker></defs>',
+        'fill="#7d9a97"/></marker></defs>',
     ]
+    # Lane arcs ride above the hub spine so shipment drops stay clean below.
     lane_pairs = _lane_edges(ontology) if lanes is None else lanes
     for origin, dest in lane_pairs:
         x1, x2 = hub_x.get(origin), hub_x.get(dest)
         if x1 is None or x2 is None:
             continue
+        start_x = x1 + 68.0 if x2 > x1 else x1 - 68.0
+        end_x = x2 - 68.0 if x2 > x1 else x2 + 68.0
+        mid = (start_x + end_x) / 2
         parts.append(
-            f'<path d="M{x1 + 14:.1f},94 Q{(x1 + x2) / 2:.1f},130 {x2 - 14:.1f},94" '
-            'fill="none" stroke="#94a3b8" stroke-width="1.4" '
-            'stroke-dasharray="4 3" marker-end="url(#rel-arrow)"/>'
+            f'<path class="wb-rel-arc" d="M{start_x:.1f},{hub_y - 12:.1f} '
+            f'Q{mid:.1f},{hub_y - 54:.1f} {end_x:.1f},{hub_y - 12:.1f}" '
+            'marker-end="url(#rel-arrow)"/>'
         )
+        label = "lane" if len(lane_pairs) == 1 else f"{origin[-3:]}→{dest[-3:]} lane"
         parts.append(
-            f'<text x="{(x1 + x2) / 2:.1f}" y="128" text-anchor="middle" '
-            'class="wb-rel-note">lane</text>'
+            f'<text x="{mid:.1f}" y="{hub_y - 44:.1f}" text-anchor="middle" '
+            f'class="wb-rel-note">{escape(label)}</text>'
         )
-    for hub_id in hub_ids:
+    for hub_id in sorted(ontology.hubs):
         hub = ontology.hubs[hub_id]
         cx = hub_x[hub_id]
         mapped = sum(1 for ship in ontology.shipments.values() if ship.hub_id == hub_id)
@@ -261,66 +340,83 @@ def relationship_svg(ontology: Ontology, lanes: list[tuple[str, str]] | None = N
             '<g><title>'
             f'{escape(hub.hub_id)} · {escape(hub.name)} · {mapped} mapped · '
             f'{escape(hub.city)}</title>'
-            f'<rect class="wb-rel-hub {tone}" x="{cx - 68:.1f}" y="46" width="136" '
-            'height="48" rx="9"/>'
-            f'<text x="{cx:.1f}" y="65" text-anchor="middle" class="wb-rel-hub-id">'
-            f'{escape(hub.hub_id)}</text>'
-            f'<text x="{cx:.1f}" y="81" text-anchor="middle" class="wb-rel-hub-sub">'
-            f'{escape(hub.city)} · {mapped} mapped</text></g>'
+            f'<rect class="wb-rel-hub {tone}" x="{cx - 68:.1f}" y="{hub_y - 26:.1f}" '
+            'width="136" height="50" rx="3"/>'
+            f'<text x="{cx:.1f}" y="{hub_y - 6:.1f}" text-anchor="middle" '
+            f'class="wb-rel-hub-id">{escape(hub.hub_id)}</text>'
+            f'<text x="{cx:.1f}" y="{hub_y + 11:.1f}" text-anchor="middle" '
+            f'class="wb-rel-hub-sub">{escape(hub.city)} · {mapped} mapped</text></g>'
         )
-    shipment_ids = sorted(ontology.shipments)
-    slot = 700.0 / max(len(shipment_ids) + len(ontology.unknown_hubs), 1)
-    y = 232.0
-    for index, shipment_id in enumerate(shipment_ids):
-        ship = ontology.shipments[shipment_id]
-        cx = 30.0 + slot * (index + 0.5)
-        hub_cx = hub_x.get(ship.hub_id, cx)
-        status = "delayed" if ship.status == "delayed" else "on_time"
-        edge_color = "#b91c1c" if status == "delayed" else "#0f766e"
+        ids = by_hub.get(hub_id, [])
+        if ids:
+            last_y = first_ship_y + (len(ids) - 1) * step_y
+            parts.append(
+                f'<line class="wb-rel-spine" x1="{cx:.1f}" y1="{hub_y + 26:.1f}" '
+                f'x2="{cx:.1f}" y2="{last_y - 17:.1f}"/>'
+            )
+        for index, shipment_id in enumerate(ids):
+            ship = ontology.shipments[shipment_id]
+            cy = first_ship_y + index * step_y
+            status = "delayed" if ship.status == "delayed" else "on_time"
+            parts.append(
+                f'<line class="wb-rel-link {status}" x1="{cx:.1f}" y1="{hub_y + 26:.1f}" '
+                f'x2="{cx:.1f}" y2="{cy - 17:.1f}"/>'
+            )
+            cargo = ship.cargo if len(ship.cargo) <= 18 else ship.cargo[:17] + "…"
+            parts.append(
+                '<g><title>'
+                f'{escape(shipment_id)} · {escape(ship.cargo)} · {escape(status)} · '
+                f'priority {ship.priority_score}</title>'
+                f'<rect class="wb-rel-ship {status}" x="{cx - 56:.1f}" y="{cy - 17:.1f}" '
+                'width="112" height="36" rx="3"/>'
+                f'<text x="{cx:.1f}" y="{cy - 3:.1f}" text-anchor="middle" '
+                f'class="wb-rel-ship-id">{escape(shipment_id)}</text>'
+                f'<text x="{cx:.1f}" y="{cy + 10:.1f}" text-anchor="middle" '
+                f'class="wb-rel-cargo">{escape(cargo)} · {ship.priority_score}</text></g>'
+            )
+    if unknown:
+        dock_x = left + plot_w + 12.0
+        dock_h = legend_y - 54.0
         parts.append(
-            f'<line x1="{cx:.1f}" y1="{y - 18:.1f}" x2="{hub_cx:.1f}" y2="96" '
-            f'stroke="{edge_color}" stroke-width="1.6" stroke-opacity="0.62"/>'
+            f'<rect class="wb-rel-dock" x="{dock_x:.1f}" y="36" width="{dock_w:.1f}" '
+            f'height="{dock_h:.1f}" rx="3"/>'
         )
         parts.append(
-            '<g><title>'
-            f'{escape(shipment_id)} · {escape(ship.cargo)} · {escape(status)} · '
-            f'priority {ship.priority_score}</title>'
-            f'<rect class="wb-rel-ship {status}" x="{cx - 40:.1f}" y="{y - 18:.1f}" '
-            'width="80" height="30" rx="7"/>'
-            f'<text x="{cx:.1f}" y="{y - 1:.1f}" text-anchor="middle" '
-            f'class="wb-rel-ship-id">{escape(shipment_id)}</text></g>'
+            f'<text x="{dock_x + dock_w / 2:.1f}" y="54" text-anchor="middle" '
+            'class="wb-rel-note">quarantine</text>'
         )
-    offset = len(shipment_ids)
-    for index, item in enumerate(sorted(ontology.unknown_hubs, key=lambda row: row.shipment_id)):
-        cx = 30.0 + slot * (offset + index + 0.5)
-        parts.append(
-            '<g><title>'
-            f'{escape(item.shipment_id)} · raw {escape(item.raw_hub)} · quarantined</title>'
-            f'<rect class="wb-rel-ship unknown" x="{cx - 44:.1f}" y="{y - 22:.1f}" '
-            'width="88" height="38" rx="7"/>'
-            f'<text x="{cx:.1f}" y="{y - 6:.1f}" text-anchor="middle" '
-            f'class="wb-rel-ship-id">{escape(item.shipment_id)}</text>'
-            f'<text x="{cx:.1f}" y="{y + 9:.1f}" text-anchor="middle" '
-            f'class="wb-rel-note">raw {escape(item.raw_hub)}</text></g>'
-        )
-    legend_y = 298.0
-    parts.append(
-        f'<g><rect x="30" y="{legend_y - 12:.1f}" width="14" height="10" rx="3" '
-        'class="wb-rel-ship on_time"/>'
-        f'<text x="50" y="{legend_y - 3:.1f}" class="wb-rel-note">on time</text>'
-        f'<rect x="116" y="{legend_y - 12:.1f}" width="14" height="10" rx="3" '
-        'class="wb-rel-ship delayed"/>'
-        f'<text x="136" y="{legend_y - 3:.1f}" class="wb-rel-note">delayed</text>'
-        f'<rect x="196" y="{legend_y - 12:.1f}" width="14" height="10" rx="3" '
-        'class="wb-rel-ship unknown"/>'
-        f'<text x="216" y="{legend_y - 3:.1f}" class="wb-rel-note">quarantined</text>'
-        f'<rect x="300" y="{legend_y - 12:.1f}" width="14" height="10" rx="3" '
-        'class="wb-rel-hub bad"/>'
-        f'<text x="320" y="{legend_y - 3:.1f}" class="wb-rel-note">congested hub</text>'
-        f'<rect x="418" y="{legend_y - 12:.1f}" width="14" height="10" rx="3" '
-        'class="wb-rel-hub ok"/>'
-        f'<text x="438" y="{legend_y - 3:.1f}" class="wb-rel-note">hub on map</text>'
-        "</g>"
+        dx = dock_x + dock_w / 2
+        for index, item in enumerate(unknown):
+            cy = 94.0 + index * 46.0
+            parts.append(
+                '<g><title>'
+                f'{escape(item.shipment_id)} · raw {escape(item.raw_hub)} · quarantined</title>'
+                f'<line class="wb-rel-link quarantine" x1="{dx:.1f}" y1="62" '
+                f'x2="{dx:.1f}" y2="{cy - 20:.1f}"/>'
+                f'<rect class="wb-rel-ship unknown" x="{dx - 48:.1f}" y="{cy - 20:.1f}" '
+                'width="96" height="40" rx="3"/>'
+                f'<text x="{dx:.1f}" y="{cy - 5:.1f}" text-anchor="middle" '
+                f'class="wb-rel-ship-id">{escape(item.shipment_id)}</text>'
+                f'<text x="{dx:.1f}" y="{cy + 8:.1f}" text-anchor="middle" '
+                f'class="wb-rel-note">raw {escape(item.raw_hub)}</text></g>'
+            )
+    parts.extend(
+        [
+            f'<g transform="translate(24, {legend_y - 10:.1f})">',
+            '<rect x="0" y="0" width="14" height="10" rx="2" class="wb-rel-ship on_time"/>',
+            '<text x="20" y="9" class="wb-rel-note">on time</text>',
+            '<rect x="86" y="0" width="14" height="10" rx="2" class="wb-rel-ship delayed"/>',
+            '<text x="106" y="9" class="wb-rel-note">delayed</text>',
+            '<rect x="172" y="0" width="14" height="10" rx="2" class="wb-rel-ship unknown"/>',
+            '<text x="192" y="9" class="wb-rel-note">quarantined</text>',
+            '<rect x="282" y="0" width="14" height="10" rx="2" class="wb-rel-hub bad"/>',
+            '<text x="302" y="9" class="wb-rel-note">congested hub</text>',
+            '<rect x="400" y="0" width="14" height="10" rx="2" class="wb-rel-hub ok"/>',
+            '<text x="420" y="9" class="wb-rel-note">hub on map</text>',
+            '<line x1="510" y1="5" x2="536" y2="5" class="wb-rel-spine"/>',
+            '<text x="542" y="9" class="wb-rel-note">shipment link</text>',
+            "</g>",
+        ]
     )
     parts.append("</svg>")
     return "".join(parts)
@@ -337,5 +433,7 @@ def relationship_card_html(ontology: Ontology | None = None) -> str:
         '<article class="wb-chart wb-rel-card" data-card="relationships">'
         '<header class="wb-head"><h3>Relationship view</h3>'
         f'<span class="wb-note">{escape(note)}</span></header>'
-        f"{relationship_svg(data)}</article>"
+        f'<div class="wb-rel-plate">{relationship_svg(data)}</div>'
+        '<p class="wb-rel-hint">Swipe the plate sideways for the quarantine dock.</p>'
+        "</article>"
     )

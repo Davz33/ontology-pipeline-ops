@@ -16,9 +16,9 @@ FLAG_DEFS: tuple[tuple[str, str, str], ...] = (
 )
 
 STATUS_COLORS = {
-    "on_time": "#0f766e",
-    "delayed": "#b91c1c",
-    "unknown": "#c2410c",
+    "on_time": "#5ed3c6",
+    "delayed": "#ff6b57",
+    "unknown": "#d9a441",
 }
 
 
@@ -116,37 +116,43 @@ def view_kpis(
     unknown = max(int(unknown_count), 0)
     mapped = len(rows) if mapped_count is None else int(mapped_count)
     return [
-        {"label": "In view", "value": len(rows), "tone": "neutral"},
-        {"label": "Mapped", "value": mapped, "tone": "neutral"},
+        {"label": "In view", "value": len(rows), "tone": "neutral", "note": "filtered"},
+        {"label": "Mapped", "value": mapped, "tone": "neutral", "note": "on hub map"},
         {
             "label": "Late",
             "value": counts["late"],
             "tone": "bad" if counts["late"] else "good",
+            "note": "eta slip",
         },
         {
             "label": "Lane SLA",
             "value": counts["sla"],
             "tone": "warn" if counts["sla"] else "good",
+            "note": "over allowance",
         },
         {
             "label": "Cargo SLA",
             "value": counts["cargo_sla"],
             "tone": "warn" if counts["cargo_sla"] else "good",
+            "note": "class rule",
         },
         {
             "label": "Over dwell",
             "value": counts["over_dwell"],
             "tone": "warn" if counts["over_dwell"] else "good",
+            "note": "hub limit",
         },
         {
             "label": "Congested",
             "value": counts["congested"],
             "tone": "bad" if counts["congested"] else "good",
+            "note": "over cap",
         },
         {
             "label": "Unknown hub",
             "value": unknown,
             "tone": "bad" if unknown else "good",
+            "note": "quarantine",
         },
     ]
 
@@ -169,6 +175,13 @@ def live_header_html(mapped: int, late: int, unknown: int, hubs: int) -> str:
         f"Close: {mapped} mapped, {late} late, {unknown} unknown hub. "
         "Map the unknown hub before the run can exit 0."
     )
+    register = (
+        '<dl class="wb-hero-register">'
+        f"<div><dt>Hubs wired</dt><dd>{hubs}</dd></div>"
+        f"<div><dt>Late</dt><dd>{late}</dd></div>"
+        f'<div class="{"bad" if unknown else ""}"><dt>Quarantine</dt><dd>{unknown}</dd></div>'
+        "</dl>"
+    )
     return (
         '<header class="wb-hero">'
         '<div class="wb-hero-top">'
@@ -176,8 +189,13 @@ def live_header_html(mapped: int, late: int, unknown: int, hubs: int) -> str:
         f'<span class="wb-live"><i aria-hidden="true"></i>'
         f"Live workbench · {hubs} hubs wired</span>"
         "</div>"
+        '<div class="wb-hero-body">'
+        '<div class="wb-hero-copy">'
         "<h1>Nordkai Logistics — control tower</h1>"
         f'<p class="wb-close">{escape(close)}</p>'
+        "</div>"
+        f"{register}"
+        "</div>"
         "</header>"
     )
 
@@ -190,10 +208,15 @@ def kpi_strip_html(
     tiles = []
     for tile in view_kpis(rows, unknown_count, mapped_count):
         slug = str(tile["label"]).lower().replace(" ", "-")
+        tone = str(tile["tone"])
+        share = ""
+        if slug == "late" and rows and int(tile["value"]) > 0:
+            share = f"{tile['value']} of {len(rows)}"
         tiles.append(
-            f'<div class="wb-tile {tile["tone"]}" data-kpi="{escape(slug)}">'
+            f'<div class="wb-tile {tone}" data-kpi="{escape(slug)}">'
             f'<span class="wb-tile-label">{escape(str(tile["label"]))}</span>'
             f'<span class="wb-tile-value">{tile["value"]}</span>'
+            f'<span class="wb-tile-note">{escape(share or str(tile.get("note", "")))}</span>'
             "</div>"
         )
     return f'<section class="wb-kpis">{"".join(tiles)}</section>'
@@ -283,11 +306,11 @@ def _delay_svg(series: list[dict[str, object]]) -> str:
             parts.append(
                 f"<g><title>{escape(title)}</title>"
                 f'<rect x="{cx - bar_w / 2:.1f}" y="{baseline - 1.5:.1f}" '
-                f'width="{bar_w:.1f}" height="3" rx="1.5" fill="#94a3b8"/></g>'
+                f'width="{bar_w:.1f}" height="3" rx="1" fill="#5d7b78"/></g>'
             )
             label_y = baseline - 8.0
         else:
-            color = "#b91c1c" if hours > 0 else "#0f766e"
+            color = "#ff6b57" if hours > 0 else "#5ed3c6"
             parts.append(
                 f"<g><title>{escape(title)}</title>"
                 f'<rect x="{cx - bar_w / 2:.1f}" y="{top:.1f}" '
@@ -380,7 +403,7 @@ def _status_svg(parts: dict[str, int]) -> str:
         '<svg class="wb-donut" viewBox="0 0 42 42" role="img" '
         f'aria-label="Status split, {total} in view">'
         '<circle cx="21" cy="21" r="15.915" fill="transparent" '
-        'stroke="#e2e8f0" stroke-width="4.2"></circle>'
+        'stroke="#16343a" stroke-width="4.2"></circle>'
         + "".join(rings)
         + f'<text x="21" y="22.2" text-anchor="middle" class="wb-donut-total">'
         f"{total}</text>"

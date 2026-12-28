@@ -253,15 +253,27 @@ def write_html(report: dict[str, Any], path: Path) -> Path:
   </style>
 </head>
 <body>
-  <h1>Bench — {report['n']} {report.get('dataset', 'generated')} shipments</h1>
-  <p>{report['note']}</p>
-  <p>Faster on this run: <strong>{report['faster']}</strong></p>
-  <table>
-    <thead><tr><th>Engine</th><th>Mean wall time</th><th>Rows / s</th></tr></thead>
-    <tbody>
+  <div class="shell">
+    <header class="topbar">
+      <div>
+        <div class="brand">Nordkai Logistics · bench</div>
+        <h1>Bench — {report['n']} {report.get('dataset', 'generated')} shipments</h1>
+        <p class="lead">{report['note']}</p>
+      </div>
+    </header>
+    <section class="card">
+      <h2>Host engine ranking</h2>
+      <p class="note">Faster on this run: <strong>{report['faster']}</strong></p>
+      <div class="table-scroll">
+      <table>
+        <thead><tr><th>Engine</th><th>Mean wall time</th><th>Rows / s</th></tr></thead>
+        <tbody>
 {''.join(rows)}
-    </tbody>
-  </table>
+        </tbody>
+      </table>
+      </div>
+    </section>
+  </div>
 </body>
 </html>
 """

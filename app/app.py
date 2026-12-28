@@ -36,8 +36,6 @@ from ontology_pipeline_ops.workbench_detail import (
 
 ui.page_opts(title="Nordkai logistics workbench", fillable=False)
 ui.tags.style(DASHBOARD_CSS)
-ui.tags.style(".shiny-page, .bslib-page-sidebar { background: var(--canvas); color: var(--text); }")
-ui.tags.style(".bslib-sidebar-layout > .main { padding: 1.1rem 1.2rem 1.8rem; min-width: 0; }")
 
 ROWS = pipeline_rows()
 UNKNOWN = unknown_hubs()
@@ -76,9 +74,14 @@ with ui.layout_sidebar():
         ui.input_select("hub", "Hub", HUBS)
         ui.input_select("flag", "Flag", ["all", "late", "sla", "congested"])
         ui.input_select("shipment", "Drill-down shipment", SHIPMENT_CHOICES)
-        ui.markdown(
+        ui.HTML(
+            '<p class="wb-side-note"><b>Chart desk</b><br/>'
             "Hub map, delay, SLA, dwell, and capacity checks. "
-            "Unknown hubs stay in quarantine."
+            "Unknown hubs stay in quarantine.</p>"
+        )
+        ui.HTML(
+            '<div class="wb-export-title">Exports'
+            '<span>csv · json-ld · turtle</span></div>'
         )
 
         @render.download_button(filename="shipments.csv", label="Download rows")

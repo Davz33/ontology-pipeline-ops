@@ -6,7 +6,7 @@ Fictional operator: Nordkai Logistics, Hamburg. The five golden shipments stay i
 
 This is a small operational data loop. It is not a vendor platform and not a customer case study.
 
-![Live Shiny Nordkai control tower with filter-linked KPI strip, priority bars, delay chart, flag counts, status split, relationship map, shipment drill-down, validation report, and ontology class browser](docs/screenshots/workbench.png)
+![Live Shiny Nordkai control tower on a dark hydrographic chart plate with grouped KPI band, priority bars, delay chart, flag counts, status split, relationship map with quarantine dock, tiered shipment drill-down, validation ledger, ontology class catalogue, and exports dock](docs/screenshots/workbench.png)
 
 ![Hamburg operator report with shipment flags and close summary](docs/screenshots/report.png)
 
@@ -70,9 +70,11 @@ Same fixtures for every engine: `fixtures/sources/`.
 
 The operator report is the Hamburg desk close. It opens with the unknown hub a human still has to map, the top-priority shipment, and the next action. Status and SLA flags are chips on the mapped table.
 
-The control tower is the live filter desk. It adds four ontology views above the shipment grid: a relationship SVG (hubs, lanes, linked and quarantined shipments), a shipment drill-down with the weighted priority breakdown, a validation report (duplicate IDs, unknown hubs, missing rule rows, negative hours), and an ontology class browser (Hub, Shipment, UnknownHub, Lane, CargoRule, ReeferRule, CarbonBudget, HubCapacity with instance counts and properties). A search box in the sidebar filters the KPI strip, charts, and table by shipment ID, cargo, hub, or city. The sidebar also exports the graph as JSON-LD and Turtle.
+The control tower is the live filter desk, laid out as a dark hydrographic chart plate (harbour ink, parchment type, brass accent). The hero carries the close line and a desk register; the KPI band shows the filtered view beside the flag ledger. Below it the 12-column grid holds four charts (priority queue, delay bars, desk flags, status split), a relationship plate that pins every shipment under its hub with lanes arcing above the hub spine and a dashed quarantine dock on the right, and a three-tier shipment drill-down (identity and score stamp, route line with SLA chips, weighted priority breakdown). The validation report lists each check as a ledger row with an overall status bar, and the ontology class browser splits entities from rule tables in two columns. A search box in the sidebar filters the KPI strip, charts, and table by shipment ID, cargo, hub, or city. The Exports block in the sidebar downloads the filtered rows as CSV and the graph as JSON-LD or Turtle. On narrow screens the chart cards stack full width and the relationship plate scrolls sideways.
 
 ![Phone-width workbench at 390px](docs/screenshots/workbench-mobile.png)
+
+Screenshots refreshed on 28 December 2026 from the local Shiny app (1440 px and 390 px) and the demo output.
 
 ## Ontology CLI
 

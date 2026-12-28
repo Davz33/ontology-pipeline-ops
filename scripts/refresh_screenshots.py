@@ -108,6 +108,10 @@ def main() -> int:
     screenshot_cli(DOCS / "cli.png")
     print(f"wrote {DOCS / 'report.png'}")
     print(f"wrote {DOCS / 'cli.png'}")
+    bench_html = ROOT / ".demo-output" / "bench.html"
+    if bench_html.is_file():
+        screenshot_html(bench_html, DOCS / "bench.png", width=1400, height=920)
+        print(f"wrote {DOCS / 'bench.png'}")
     capture = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "capture_workbench.py")],
         cwd=ROOT,
