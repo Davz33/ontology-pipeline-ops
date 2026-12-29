@@ -10,7 +10,7 @@ This is a small operational data loop. It is not a vendor platform and not a cus
 
 ![Hamburg operator report with shipment flags and close summary](docs/screenshots/report.png)
 
-Live demo: <https://ontology-pipeline-ops-workbench.telezueri.workers.dev> — Cloudflare-hosted Shiny Nordkai logistics workbench (Cloudflare Containers; wakes on the first request after idle).
+Live demo: <https://ontology-pipeline-ops-workbench.workbench-demos.workers.dev> — Cloudflare-hosted Shiny Nordkai logistics workbench (Cloudflare Containers; wakes on the first request after idle).
 
 ## Quick start
 

@@ -17,5 +17,5 @@ variable "image" {
 variable "public_host" {
   type        = string
   description = "workers.dev hostname passed to Shiny for WebSocket origin checks."
-  default     = "ontology-pipeline-ops-workbench-tf.telezueri.workers.dev"
+  default     = "ontology-pipeline-ops-workbench-tf.workbench-demos.workers.dev"
 }
